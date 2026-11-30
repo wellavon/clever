@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clever-v1';
+const CACHE_NAME = 'clever-v2';
 const ASSETS = [
     '/',
     '/index.html',
