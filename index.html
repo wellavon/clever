@@ -86,7 +86,14 @@
 
         .btn-primary { display: block; width: 100%; padding: 16px; border-radius: 16px; background: #2C2C2C; color: #FFF; border: none; font-size: 17px; font-weight: 600; cursor: pointer; margin-top: 8px; }
         .btn-secondary { display: block; width: 100%; padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.6); backdrop-filter: blur(10px); color: #2C2C2C; border: 1.5px solid rgba(0,0,0,0.12); font-size: 15px; font-weight: 500; cursor: pointer; margin-top: 10px; }
-
+        .btn-danger {
+    display: block; width: 100%; padding: 14px; border-radius: 16px;
+    background: transparent; color: #D32F2F;
+    border: 1.5px solid rgba(211,47,47,0.3);
+    font-size: 15px; font-weight: 500; cursor: pointer; margin-top: 10px;
+}
+.btn-danger:active { background: rgba(211,47,47,0.08); }
+body.night .btn-danger { color: #FF6B6B; border-color: rgba(255,107,107,0.3); }
         /* ===== ЧИТАЛКА PDF ===== */
         .reader-container { display: none; position: fixed; inset: 0; z-index: 2000; background: #1A1A1A; flex-direction: column; }
         .reader-container.show { display: flex; }
@@ -223,6 +230,7 @@
         <p style="font-size: 14px; opacity: 0.5; margin-bottom: 16px;" id="modal-progress-text">Страница 1</p>
         <button class="btn-primary" onclick="openReader()">Читать</button>
         <button class="btn-secondary" onclick="closeModal()">Убрать на полку</button>
+        <button class="btn-danger" onclick="deleteCurrentBook()">🗑 Удалить с полки</button>
     </div>
 </div>
 
@@ -479,6 +487,30 @@ async function takeBook(bookId) {
     document.getElementById('book-modal').classList.add('show');
 }
 function closeModal() { document.getElementById('book-modal').classList.remove('show'); currentBook = null; }
+async function deleteCurrentBook() {
+    if (!currentBook) return;
+    const ok = confirm(`Удалить «${currentBook.title}» с полки?\n\nPDF-файл и заметки к этой книге тоже будут удалены.`);
+    if (!ok) return;
+
+    const bookId = currentBook.id;
+    const pdfKey = currentBook.pdfKey;
+
+    // Удаляем запись книги
+    await dbDelete('books', bookId);
+
+    // Удаляем PDF-файл
+    if (pdfKey) await dbDelete('pdfs', pdfKey);
+
+    // Удаляем все заметки этой книги (ищем по префиксу bookId + '_p')
+    const allNotes = await dbGetAll('notes');
+    for (const note of allNotes) {
+        if (note.bookId === bookId) await dbDelete('notes', note.id);
+    }
+
+    currentBook = null;
+    document.getElementById('book-modal').classList.remove('show');
+    await renderLibrary();
+}
 
 // ============================================================
 //  ЧИТАЛКА PDF
