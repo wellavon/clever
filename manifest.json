@@ -9,9 +9,9 @@
     "orientation": "portrait",
     "icons": [
         {
-            "src": "IMJ_3429.jpeg",
+            "src": "IMJ_3429.png",
             "sizes": "512x512",
-            "type": "image/jpeg",
+            "type": "image/png",
             "purpose": "any"
         }
     ]
