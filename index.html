@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#F5F0E8">
+    <link rel="manifest" href="manifest.json">
+    <title>Квартира</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+            background: #F5F0E8; color: #2C2C2C; min-height: 100vh;
+            overflow-x: hidden; transition: background 0.8s ease;
+        }
+        body.morning { background: #FDF6E3; }
+        body.day { background: #F5F0E8; }
+        body.evening { background: #EDE0D4; }
+        body.night { background: #1A1A2E; color: #E8E8E8; }
+        body.night .card, body.night .book-spine, body.night .room-btn,
+        body.night .article-card, body.night .stat-card,
+        body.night .back-btn, body.night .btn-secondary { background: rgba(255,255,255,0.08); color: #E8E8E8; border-color: rgba(255,255,255,0.1); }
+        body.night .btn-primary { background: #E8E8E8; color: #1A1A2E; }
+
+        .page { display: none; padding: 24px 20px 100px; min-height: 100vh; }
+        .page.active { display: block; animation: fadeIn 0.35s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+        h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 8px; }
+        h2 { font-size: 22px; font-weight: 600; margin-bottom: 16px; letter-spacing: -0.3px; }
+        .subtitle { font-size: 15px; opacity: 0.55; font-weight: 400; margin-bottom: 40px; }
+
+        .room-buttons { display: flex; flex-direction: column; gap: 16px; margin-top: 60px; }
+        .room-btn {
+            display: flex; align-items: center; gap: 18px; padding: 28px 24px;
+            border-radius: 24px; background: rgba(255,255,255,0.7); backdrop-filter: blur(20px);
+            border: 1px solid rgba(0,0,0,0.06); cursor: pointer; transition: all 0.25s ease;
+            font-size: 20px; font-weight: 500; color: inherit;
+        }
+        .room-btn:active { transform: scale(0.97); }
+        .room-btn .icon { font-size: 36px; }
+
+        /* Library */
+        .shelf { display: flex; gap: 18px; overflow-x: auto; padding: 20px 0 30px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+        .shelf::-webkit-scrollbar { display: none; }
+        .book-spine {
+            flex: 0 0 140px; height: 200px; border-radius: 12px;
+            background: linear-gradient(135deg, #E8DCC8, #D4C4A8);
+            display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+            padding: 16px 10px; text-align: center; cursor: pointer;
+            scroll-snap-align: start; transition: transform 0.25s ease, box-shadow 0.25s ease;
+            position: relative; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+        }
+        .book-spine:active { transform: scale(0.95); }
+        .book-spine .cover-img { position: absolute; inset: 0; object-fit: cover; width: 100%; height: 100%; opacity: 0.85; }
+        .book-spine .spine-text { position: relative; z-index: 2; font-size: 13px; font-weight: 600; line-height: 1.3; color: #2C2C2C; text-shadow: 0 1px 4px rgba(255,255,255,0.8); }
+        .book-spine .progress-ring { position: absolute; top: 10px; right: 10px; z-index: 3; width: 28px; height: 28px; }
+
+        .stats-row { display: flex; gap: 14px; margin-bottom: 24px; }
+        .stat-card { flex: 1; padding: 18px 16px; border-radius: 18px; background: rgba(255,255,255,0.6); backdrop-filter: blur(16px); border: 1px solid rgba(0,0,0,0.05); text-align: center; }
+        .stat-card .num { font-size: 32px; font-weight: 700; }
+        .stat-card .label { font-size: 12px; opacity: 0.55; margin-top: 2px; }
+
+        /* Modal */
+        .book-modal { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.5); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 24px; }
+        .book-modal.show { display: flex; animation: fadeIn 0.25s ease; }
+        .book-modal-inner { background: #FFF; border-radius: 28px; padding: 32px 24px 24px; width: 100%; max-width: 360px; text-align: center; animation: popUp 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275); max-height: 90vh; overflow-y: auto; }
+        @keyframes popUp { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .book-modal-inner .cover-main { width: 140px; height: 200px; object-fit: cover; border-radius: 12px; margin: 0 auto 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.15); display: block; }
+        .book-modal-inner .spine-back-row { display: flex; gap: 10px; justify-content: center; margin-bottom: 16px; }
+        .book-modal-inner .spine-back-row img { width: 60px; height: 80px; object-fit: cover; border-radius: 6px; opacity: 0.7; }
+        .book-modal-inner h3 { font-size: 20px; margin-bottom: 4px; }
+        .book-modal-inner .author { font-size: 14px; opacity: 0.5; margin-bottom: 20px; }
+        .btn-primary { display: block; width: 100%; padding: 16px; border-radius: 16px; background: #2C2C2C; color: #FFF; border: none; font-size: 17px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+        .btn-secondary { display: block; width: 100%; padding: 14px; border-radius: 16px; background: transparent; color: #2C2C2C; border: 1.5px solid rgba(0,0,0,0.12); font-size: 15px; font-weight: 500; cursor: pointer; margin-top: 10px; }
+
+        /* Reader */
+        .reader-container { display: none; position: fixed; inset: 0; z-index: 2000; background: #1A1A1A; flex-direction: column; }
+        .reader-container.show { display: flex; }
+        .reader-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; background: rgba(0,0,0,0.85); color: #FFF; backdrop-filter: blur(10px); flex-shrink: 0; }
+        .reader-header button { background: none; border: none; color: #FFF; font-size: 16px; cursor: pointer; padding: 8px; }
+        .reader-canvas-wrap { flex: 1; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 16px; -webkit-overflow-scrolling: touch; }
+        #pdf-canvas { border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
+        .reader-footer { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 14px 18px; background: rgba(0,0,0,0.85); color: #FFF; flex-shrink: 0; }
+        .reader-footer button { background: rgba(255,255,255,0.15); border: none; color: #FFF; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; cursor: pointer; }
+        .reader-footer .page-indicator { font-size: 14px; font-variant-numeric: tabular-nums; }
+
+        /* Notes panel inside reader */
+        .notes-panel { display: none; background: #2A2A2A; color: #EEE; padding: 16px 18px; border-top: 1px solid #444; flex-shrink: 0; }
+        .notes-panel.show { display: block; }
+        .notes-panel textarea { width: 100%; height: 80px; background: #1A1A1A; border: 1px solid #444; border-radius: 12px; color: #EEE; padding: 12px; font-size: 14px; font-family: inherit; resize: none; outline: none; }
+        .notes-panel .note-actions { display: flex; gap: 10px; margin-top: 10px; }
+        .notes-panel .note-actions button { flex: 1; padding: 10px; border-radius: 12px; border: none; font-size: 14px; cursor: pointer; }
+        .notes-panel .save-note { background: #4CAF50; color: #FFF; }
+        .notes-panel .cancel-note { background: #444; color: #EEE; }
+
+        /* Upload form */
+        .upload-form input, .upload-form textarea { width: 100%; padding: 14px 16px; border-radius: 14px; border: 1.5px solid rgba(0,0,0,0.1); background: #FFF; font-size: 15px; margin-bottom: 14px; font-family: inherit; outline: none; }
+        .upload-form input:focus { border-color: #2C2C2C; }
+        .upload-form label { font-size: 13px; font-weight: 500; opacity: 0.6; display: block; margin-bottom: 6px; }
+        .upload-form .file-row { margin-bottom: 18px; }
+        body.night .upload-form input { background: #2A2A3E; border-color: #444; color: #EEE; }
+
+        /* Back button */
+        .back-btn { position: fixed; top: 16px; left: 16px; z-index: 100; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.8); backdrop-filter: blur(16px); border: 1px solid rgba(0,0,0,0.06); display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: pointer; color: inherit; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+
+        /* Forum */
+        .article-card { padding: 20px; border-radius: 20px; margin-bottom: 14px; background: rgba(255,255,255,0.6); backdrop-filter: blur(16px); border: 1px solid rgba(0,0,0,0.05); }
+        .article-card h4 { font-size: 17px; margin-bottom: 6px; line-height: 1.35; }
+        .article-card h4 a { color: inherit; text-decoration: none; }
+        .article-card h4 a:active { opacity: 0.6; }
+        .article-card p { font-size: 14px; opacity: 0.6; line-height: 1.5; margin-bottom: 12px; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        .article-card .meta { font-size: 11px; opacity: 0.4; margin-bottom: 10px; }
+        .rating-row { display: flex; gap: 8px; }
+        .rating-row button { flex: 1; padding: 10px; border-radius: 12px; border: 1.5px solid rgba(0,0,0,0.1); background: transparent; font-size: 20px; cursor: pointer; transition: all 0.2s; }
+        .rating-row button.liked { background: #E8F5E9; border-color: #4CAF50; }
+        .rating-row button.disliked { background: #FFEBEE; border-color: #EF5350; }
+        .refresh-btn { display: block; width: 100%; padding: 14px; border-radius: 16px; background: transparent; border: 1.5px dashed rgba(0,0,0,0.15); font-size: 15px; cursor: pointer; margin-bottom: 20px; color: inherit; opacity: 0.6; }
+        .loading-text { text-align: center; opacity: 0.5; padding: 30px 0; }
+
+        /* Settings toggle */
+        .theme-toggle { position: fixed; top: 16px; right: 16px; z-index: 100; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.8); backdrop-filter: blur(16px); border: 1px solid rgba(0,0,0,0.06); display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+        body.night .theme-toggle { background: rgba(255,255,255,0.12); }
+    </style>
+</head>
+<body class="day">
+
+<!-- Theme toggle (persistent) -->
+<div class="theme-toggle" id="theme-toggle" onclick="toggleTheme()">🌙</div>
+
+<!-- ==================== HOME ==================== -->
+<div class="page active" id="page-home">
+    <div style="margin-top: 60px;">
+        <h1 id="greeting">Добрый день</h1>
+        <p class="subtitle">Куда хочешь пойти?</p>
+    </div>
+    <div class="room-buttons">
+        <div class="room-btn" onclick="showPage('page-library')">
+            <span class="icon">📚</span><span>Библиотека</span>
+        </div>
+        <div class="room-btn" onclick="showPage('page-forum')">
+            <span class="icon">📰</span><span>Форум</span>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== LIBRARY ==================== -->
+<div class="page" id="page-library">
+    <div class="back-btn" onclick="showPage('page-home')">←</div>
+    <h2 style="margin-top: 60px;">Библиотека</h2>
+    <div class="stats-row" id="stats-row">
+        <div class="stat-card"><div class="num" id="streak-num">0</div><div class="label">дней подряд</div></div>
+        <div class="stat-card"><div class="num" id="current-book-pages">—</div><div class="label">страниц прочитано</div></div>
+    </div>
+    <div id="shelf-container"><div class="shelf" id="bookshelf"></div></div>
+    <p id="empty-shelf" style="text-align:center; opacity:0.4; padding: 40px 0; display:none;">Полка пуста. Добавь первую книгу ниже.</p>
+    <div style="margin-top: 30px;">
+        <button class="btn-secondary" onclick="toggleUploadForm()">+ Добавить книгу (PDF)</button>
+    </div>
+    <div id="upload-form-wrap" style="display:none; margin-top: 20px;">
+        <h3 style="margin-bottom: 16px; font-size: 18px;">Новая книга</h3>
+        <div class="upload-form">
+            <label>PDF файл *</label>
+            <input type="file" id="input-pdf" accept=".pdf" class="file-row">
+            <label>Обложка (главная картинка)</label>
+            <input type="file" id="input-cover" accept="image/*" class="file-row">
+            <label>Корешок (боковая картинка, необязательно)</label>
+            <input type="file" id="input-spine" accept="image/*" class="file-row">
+            <label>Задник (задняя картинка, необязательно)</label>
+            <input type="file" id="input-back" accept="image/*" class="file-row">
+            <label>Название *</label>
+            <input type="text" id="input-title" placeholder="Название книги">
+            <label>Автор</label>
+            <input type="text" id="input-author" placeholder="Имя автора">
+            <button class="btn-primary" onclick="addBook()">Добавить на полку</button>
+            <button class="btn-secondary" onclick="toggleUploadForm()">Отмена</button>
+        </div>
+    </div>
+    <div id="backup-section" style="margin-top: 40px; padding-top: 20px; border-top: 1px solid rgba(0,0,0,0.08);"></div>
+</div>
+
+<!-- ==================== BOOK MODAL ==================== -->
+<div class="book-modal" id="book-modal">
+    <div class="book-modal-inner">
+        <img class="cover-main" id="modal-cover" src="" alt="">
+        <div class="spine-back-row" id="modal-spine-back"></div>
+        <h3 id="modal-title">Название</h3>
+        <p class="author" id="modal-author">Автор</p>
+        <p style="font-size: 14px; opacity: 0.5; margin-bottom: 16px;" id="modal-progress-text">Страница 1</p>
+        <button class="btn-primary" onclick="openReader()">Читать</button>
+        <button class="btn-secondary" onclick="closeModal()">Убрать на полку</button>
+    </div>
+</div>
+
+<!-- ==================== READER ==================== -->
+<div class="reader-container" id="reader-container">
+    <div class="reader-header">
+        <button onclick="closeReader()">← Назад</button>
+        <span id="reader-title" style="font-size: 14px; opacity: 0.7;">Книга</span>
+        <div style="display:flex; gap:8px;">
+            <button onclick="toggleNotes()" style="font-size:18px;">📝</button>
+            <button onclick="adjustZoom(0.15)">A+</button>
+        </div>
+    </div>
+    <div class="reader-canvas-wrap"><canvas id="pdf-canvas"></canvas></div>
+    <div class="notes-panel" id="notes-panel">
+        <textarea id="note-textarea" placeholder="Заметка к этой странице..."></textarea>
+        <div class="note-actions">
+            <button class="save-note" onclick="saveNote()">Сохранить заметку</button>
+            <button class="cancel-note" onclick="toggleNotes()">Закрыть</button>
+        </div>
+    </div>
+    <div class="reader-footer">
+        <button onclick="prevPage()">‹</button>
+        <span class="page-indicator" id="page-indicator">1 / 1</span>
+        <button onclick="nextPage()">›</button>
+    </div>
+</div>
+
+<!-- ==================== FORUM ==================== -->
+<div class="page" id="page-forum">
+    <div class="back-btn" onclick="showPage('page-home')">←</div>
+    <h2 style="margin-top: 60px;">Форум</h2>
+    <p class="subtitle" style="margin-bottom: 16px;">Свежие статьи, подобранные под твой вкус</p>
+    <button class="refresh-btn" onclick="loadRealArticles(true)">↻ Обновить статьи</button>
+    <div id="articles-list"><p class="loading-text">Загрузка статей...</p></div>
+</div>
+
+<script>
+// ============================================================
+//  CONFIG
+// ============================================================
+// Публичный прокси (может быть нестабильным).
+// ЛУЧШЕ заменить на свой Cloudflare Worker — см. инструкцию ниже.
+const CORS_PROXY = 'https://lingering-shadow-4e3d.vampirugaa.workers.dev/';
+
+// RSS-ленты, которые ты хочешь читать.
+// Можно добавить/убрать любые. Это НЕ хардкод статей —
+// это источники, из которых приложение каждый раз тянет свежее.
+const RSS_FEEDS = [
+    { url: 'https://hnrss.org/frontpage', name: 'Hacker News' },
+    { url: 'https://habr.com/ru/rss/articles/?fl=ru', name: 'Habr' },
+    { url: 'https://feeds.arstechnica.com/arstechnica/index', name: 'Ars Technica' },
+    { url: 'https://www.theverge.com/rss/index.xml', name: 'The Verge' }
+];
+
+// ============================================================
+//  GLOBAL STATE
+// ============================================================
+let db = null;
+let currentBook = null;
+let pdfDoc = null;
+let currentPageNum = 1;
+let zoomScale = 1.2;
+let currentArticles = [];
+let articleRatings = {};
+let useManualDark = false;
+
+// ============================================================
+//  INDEXEDDB
+// ============================================================
+function initDB() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open('ApartmentDB', 3);
+        request.onupgradeneeded = (e) => {
+            const d = e.target.result;
+            if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath: 'id' });
+            if (!d.objectStoreNames.contains('pdfs')) d.createObjectStore('pdfs', { keyPath: 'id' });
+            if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'key' });
+            if (!d.objectStoreNames.contains('ratings')) d.createObjectStore('ratings', { keyPath: 'articleId' });
+            if (!d.objectStoreNames.contains('notes')) d.createObjectStore('notes', { keyPath: 'id' });
+            if (!d.objectStoreNames.contains('articlesCache')) d.createObjectStore('articlesCache', { keyPath: 'id' });
+        };
+        request.onsuccess = (e) => { db = e.target.result; resolve(); };
+        request.onerror = (e) => reject(e.target.error);
+    });
+}
+function dbGet(store, key) {
+    return new Promise((resolve) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+    });
+}
+function dbGetAll(store) {
+    return new Promise((resolve) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+    });
+}
+function dbPut(store, value) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(value);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+function dbDelete(store, key) {
+    return new Promise((resolve) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(key);
+        tx.oncomplete = () => resolve();
+    });
+}
+
+// ============================================================
+//  THEME (manual + auto)
+// ============================================================
+async function toggleTheme() {
+    useManualDark = !useManualDark;
+    await dbPut('meta', { key: 'manualDark', value: useManualDark });
+    applyTheme();
+}
+function applyTheme() {
+    const body = document.body;
+    const hour = new Date().getHours();
+    body.classList.remove('morning', 'day', 'evening', 'night');
+
+    if (useManualDark) {
+        body.classList.add('night');
+        document.getElementById('theme-toggle').textContent = '☀️';
+        return;
+    }
+    // auto by time
+    if (hour >= 5 && hour < 12) { body.classList.add('morning'); document.getElementById('greeting').textContent = 'Доброе утро'; }
+    else if (hour >= 12 && hour < 18) { body.classList.add('day'); document.getElementById('greeting').textContent = 'Добрый день'; }
+    else if (hour >= 18 && hour < 23) { body.classList.add('evening'); document.getElementById('greeting').textContent = 'Добрый вечер'; }
+    else { body.classList.add('night'); document.getElementById('greeting').textContent = 'Доброй ночи'; }
+    document.getElementById('theme-toggle').textContent = '🌙';
+}
+function updateGreetingAndTheme() { applyTheme(); }
+
+// ============================================================
+//  NAVIGATION
+// ============================================================
+function showPage(pageId) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+    if (pageId === 'page-library') renderLibrary();
+    if (pageId === 'page-forum') renderForum();
+}
+
+// ============================================================
+//  LIBRARY
+// ============================================================
+async function renderLibrary() {
+    const books = await dbGetAll('books');
+    const shelf = document.getElementById('bookshelf');
+    const emptyMsg = document.getElementById('empty-shelf');
+    if (books.length === 0) {
+        shelf.innerHTML = ''; emptyMsg.style.display = 'block';
+        document.getElementById('stats-row').style.display = 'none';
+        return;
+    }
+    emptyMsg.style.display = 'none';
+    document.getElementById('stats-row').style.display = 'flex';
+    const streak = await dbGet('meta', 'streak');
+    document.getElementById('streak-num').textContent = streak ? streak.value : 0;
+    const readingBook = books.find(b => !b.finished);
+    document.getElementById('current-book-pages').textContent = readingBook ? (readingBook.currentPage || 1) : '—';
+
+    shelf.innerHTML = books.map((book, i) => {
+        const pct = book.totalPages ? Math.round((book.currentPage / book.totalPages) * 100) : 0;
+        const coverHtml = book.coverData ? `<img class="cover-img" src="${book.coverData}" alt="">` : '';
+        return `<div class="book-spine" onclick="takeBook('${book.id}')" style="background: ${book.coverData ? 'transparent' : `hsl(${i * 47}, 30%, 78%)`}">
+            ${coverHtml}
+            <div class="spine-text">${book.title}</div>
+            <svg class="progress-ring" viewBox="0 0 36 36">
+                <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(0,0,0,0.1)" stroke-width="3"/>
+                <circle cx="18" cy="18" r="14" fill="none" stroke="#4CAF50" stroke-width="3"
+                    stroke-dasharray="${2 * Math.PI * 14}"
+                    stroke-dashoffset="${2 * Math.PI * 14 * (1 - pct / 100)}"
+                    transform="rotate(-90 18 18)" stroke-linecap="round"/>
+            </svg>
+        </div>`;
+    }).join('');
+}
+
+function toggleUploadForm() {
+    const wrap = document.getElementById('upload-form-wrap');
+    wrap.style.display = wrap.style.display === 'none' ? 'block' : 'none';
+}
+
+async function addBook() {
+    const pdfFile = document.getElementById('input-pdf').files[0];
+    const coverFile = document.getElementById('input-cover').files[0];
+    const spineFile = document.getElementById('input-spine').files[0];
+    const backFile = document.getElementById('input-back').files[0];
+    const title = document.getElementById('input-title').value.trim();
+    const author = document.getElementById('input-author').value.trim();
+    if (!pdfFile) { alert('Выбери PDF файл'); return; }
+    if (!title) { alert('Введи название'); return; }
+
+    const id = 'book_' + Date.now();
+    const pdfKey = 'pdf_' + id;
+
+    const pdfBuffer = await pdfFile.arrayBuffer();
+    let totalPages = 0;
+    try {
+        const doc = await pdfjsLib.getDocument({ data: pdfBuffer.slice(0) }).promise;
+        totalPages = doc.numPages;
+    } catch (e) { alert('Не удалось прочитать PDF: ' + e.message); return; }
+
+    async function fileToDataUrl(file) {
+        if (!file) return '';
+        return new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file); });
+    }
+
+    const coverData = await fileToDataUrl(coverFile);
+    const spineData = await fileToDataUrl(spineFile);
+    const backData = await fileToDataUrl(backFile);
+
+    await dbPut('pdfs', { id: pdfKey, data: pdfBuffer });
+    await dbPut('books', {
+        id, title, author, coverData, spineData, backData, pdfKey,
+        totalPages, currentPage: 1, finished: false, addedAt: Date.now()
+    });
+
+    document.getElementById('input-pdf').value = '';
+    document.getElementById('input-cover').value = '';
+    document.getElementById('input-spine').value = '';
+    document.getElementById('input-back').value = '';
+    document.getElementById('input-title').value = '';
+    document.getElementById('input-author').value = '';
+    toggleUploadForm();
+    renderLibrary();
+}
+
+async function takeBook(bookId) {
+    const book = await dbGet('books', bookId);
+    if (!book) return;
+    currentBook = book;
+    document.getElementById('modal-cover').src = book.coverData || '';
+    document.getElementById('modal-cover').style.display = book.coverData ? 'block' : 'none';
+    document.getElementById('modal-title').textContent = book.title;
+    document.getElementById('modal-author').textContent = book.author || '';
+    document.getElementById('modal-progress-text').textContent = `Страница ${book.currentPage || 1} из ${book.totalPages}`;
+
+    const spineBack = document.getElementById('modal-spine-back');
+    spineBack.innerHTML = '';
+    if (book.spineData) { const img = document.createElement('img'); img.src = book.spineData; spineBack.appendChild(img); }
+    if (book.backData) { const img = document.createElement('img'); img.src = book.backData; spineBack.appendChild(img); }
+
+    document.getElementById('book-modal').classList.add('show');
+}
+function closeModal() { document.getElementById('book-modal').classList.remove('show'); currentBook = null; }
+
+// ============================================================
+//  READER + NOTES
+// ============================================================
+async function openReader() {
+    if (!currentBook) return;
+    document.getElementById('book-modal').classList.remove('show');
+    const pdfRecord = await dbGet('pdfs', currentBook.pdfKey);
+    if (!pdfRecord) { alert('PDF файл не найден'); return; }
+
+    pdfDoc = await pdfjsLib.getDocument({ data: pdfRecord.data.slice(0) }).promise;
+    currentPageNum = currentBook.currentPage || 1;
+    if (currentPageNum > pdfDoc.numPages) currentPageNum = pdfDoc.numPages;
+
+    document.getElementById('reader-title').textContent = currentBook.title;
+    document.getElementById('reader-container').classList.add('show');
+    document.getElementById('notes-panel').classList.remove('show');
+    await renderPage(currentPageNum);
+    await updateReadingStreak();
+}
+
+async function renderPage(num) {
+    if (!pdfDoc) return;
+    const page = await pdfDoc.getPage(num);
+    const viewport = page.getViewport({ scale: zoomScale });
+    const canvas = document.getElementById('pdf-canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.height = viewport.height;
+    canvas.width = viewport.width;
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    document.getElementById('page-indicator').textContent = `${num} / ${pdfDoc.numPages}`;
+
+    if (currentBook) { currentBook.currentPage = num; await dbPut('books', currentBook); }
+
+    // load existing note for this page
+    const noteId = currentBook.id + '_p' + num;
+    const existingNote = await dbGet('notes', noteId);
+    document.getElementById('note-textarea').value = existingNote ? existingNote.text : '';
+}
+
+async function nextPage() { if (!pdfDoc || currentPageNum >= pdfDoc.numPages) return; currentPageNum++; await renderPage(currentPageNum); }
+async function prevPage() { if (!pdfDoc || currentPageNum <= 1) return; currentPageNum--; await renderPage(currentPageNum); }
+function adjustZoom(delta) { zoomScale = Math.max(0.6, Math.min(3.0, zoomScale + delta)); renderPage(currentPageNum); }
+function closeReader() { document.getElementById('reader-container').classList.remove('show'); pdfDoc = null; currentBook = null; }
+
+function toggleNotes() {
+    const panel = document.getElementById('notes-panel');
+    panel.classList.toggle('show');
+}
+async function saveNote() {
+    if (!currentBook) return;
+    const text = document.getElementById('note-textarea').value.trim();
+    const noteId = currentBook.id + '_p' + currentPageNum;
+    if (!text) { await dbDelete('notes', noteId); alert('Заметка удалена'); }
+    else { await dbPut('notes', { id: noteId, bookId: currentBook.id, page: currentPageNum, text, updatedAt: Date.now() }); alert('Заметка сохранена'); }
+    toggleNotes();
+}
+
+async function updateReadingStreak() {
+    const today = new Date().toDateString();
+    const lastRead = await dbGet('meta', 'lastReadDate');
+    let streakRecord = await dbGet('meta', 'streak');
+    if (!lastRead) { await dbPut('meta', { key: 'lastReadDate', value: today }); await dbPut('meta', { key: 'streak', value: 1 }); return; }
+    const diffDays = Math.floor((new Date(today) - new Date(lastRead.value)) / (1000 * 60 * 60 * 24));
+    if (diffDays === 0) return;
+    let newStreak = (streakRecord ? streakRecord.value : 0);
+    newStreak = (diffDays === 1) ? newStreak + 1 : 1;
+    await dbPut('meta', { key: 'lastReadDate', value: today });
+    await dbPut('meta', { key: 'streak', value: newStreak });
+}
+
+// ============================================================
+//  FORUM — REAL RSS FETCHING + TASTE LEARNING
+// ============================================================
+async function fetchFeed(feedUrl) {
+    // Use /raw endpoint of allorigins (returns raw XML, not JSON wrapper)
+    const proxyUrl = CORS_PROXY + encodeURIComponent(feedUrl);
+    const response = await fetch(proxyUrl);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const xmlText = await response.text();
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
+
+    // Handle both RSS 2.0 (<item>) and Atom (<entry>)
+    let items = xmlDoc.querySelectorAll('item');
+    if (items.length === 0) items = xmlDoc.querySelectorAll('entry');
+
+    const articles = [];
+    items.forEach(item => {
+        const titleEl = item.querySelector('title');
+        const linkEl = item.querySelector('link');
+        const descEl = item.querySelector('description') || item.querySelector('summary') || item.querySelector('content');
+        const dateEl = item.querySelector('pubDate') || item.querySelector('published') || item.querySelector('updated');
+
+        let link = '';
+        if (linkEl) {
+            link = linkEl.textContent || linkEl.getAttribute('href') || '';
+        }
+
+        // Clean description: strip HTML tags
+        let desc = '';
+        if (descEl) {
+            const tmp = document.createElement('div');
+            tmp.innerHTML = descEl.textContent || '';
+            desc = (tmp.textContent || tmp.innerText || '').trim().slice(0, 250);
+        }
+
+        const title = titleEl ? titleEl.textContent.trim() : '';
+        if (!title || !link) return;
+
+        articles.push({
+            id: link, // use URL as unique id
+            title,
+            summary: desc || 'Без описания',
+            url: link,
+            source: feedUrl,
+            pubDate: dateEl ? dateEl.textContent : ''
+        });
+    });
+    return articles;
+}
+
+async function loadRealArticles(forceRefresh = false) {
+    const container = document.getElementById('articles-list');
+
+    // Check cache (refresh once per hour)
+    if (!forceRefresh) {
+        const cache = await dbGet('meta', 'articlesCacheTime');
+        if (cache && (Date.now() - cache.value < 60 * 60 * 1000)) {
+            const cachedArticles = await dbGetAll('articlesCache');
+            if (cachedArticles.length > 0) {
+                currentArticles = cachedArticles;
+                await renderForumWithRatings();
+                return;
+            }
+        }
+    }
+
+    container.innerHTML = '<p class="loading-text">Загрузка свежих статей из интернета...</p>';
+
+    let allArticles = [];
+    const errors = [];
+    for (const feed of RSS_FEEDS) {
+        try {
+            const articles = await fetchFeed(feed.url);
+            allArticles = allArticles.concat(articles.slice(0, 8)); // max 8 per feed
+        } catch (e) {
+            errors.push(feed.name + ': ' + e.message);
+        }
+    }
+
+    if (allArticles.length === 0) {
+        container.innerHTML = `<p class="loading-text">Не удалось загрузить статьи.<br><small>${errors.join('<br>')}</small><br><br>Проверь интернет или попробуй позже.</p>`;
+        return;
+    }
+
+    // Deduplicate by URL
+    const seen = new Set();
+    allArticles = allArticles.filter(a => { if (seen.has(a.id)) return false; seen.add(a.id); return true; });
+
+    // Load ratings to rank
+    const ratings = await dbGetAll('ratings');
+    const ratingMap = {};
+    ratings.forEach(r => { ratingMap[r.articleId] = r.value; });
+
+    // Rank: liked articles' sources/topics go higher.
+    // Simple approach: sort by rating of similar articles (same source gets boost if liked).
+    const sourceScores = {};
+    allArticles.forEach(a => { sourceScores[a.source] = 0; });
+    ratings.forEach(r => {
+        // find cached article with this id to know its source
+        const art = currentArticles.find(x => x.id === r.articleId);
+        if (art && sourceScores[art.source] !== undefined) {
+            sourceScores[art.source] += r.value;
+        }
+    });
+
+    allArticles.sort((a, b) => {
+        const scoreA = (sourceScores[a.source] || 0) + (Math.random() * 0.5);
+        const scoreB = (sourceScores[b.source] || 0) + (Math.random() * 0.5);
+        return scoreB - scoreA;
+    });
+
+    // Save to cache
+    await dbPut('meta', { key: 'articlesCacheTime', value: Date.now() });
+    const tx = db.transaction('articlesCache', 'readwrite');
+    const store = tx.objectStore('articlesCache');
+    store.clear();
+    allArticles.forEach(a => store.put(a));
+    await new Promise(r => tx.oncomplete = r);
+
+    currentArticles = allArticles;
+    await renderForumWithRatings();
+}
+
+async function renderForum() {
+    // Just trigger load; renderForumWithRatings does actual render
+    await loadRealArticles(false);
+}
+
+async function renderForumWithRatings() {
+    const container = document.getElementById('articles-list');
+    if (!currentArticles || currentArticles.length === 0) {
+        container.innerHTML = '<p class="loading-text">Нет статей. Нажми «Обновить».</p>';
+        return;
+    }
+
+    const ratings = await dbGetAll('ratings');
+    const ratingMap = {};
+    ratings.forEach(r => { ratingMap[r.articleId] = r.value; });
+
+    container.innerHTML = currentArticles.map(art => {
+        const userRating = ratingMap[art.id] || 0;
+        const sourceName = RSS_FEEDS.find(f => f.url === art.source)?.name || '';
+        return `<div class="article-card">
+            <div class="meta">${sourceName} ${art.pubDate ? '· ' + new Date(art.pubDate).toLocaleDateString('ru-RU') : ''}</div>
+            <h4><a href="${art.url}" target="_blank" rel="noopener">${art.title}</a></h4>
+            <p>${art.summary}</p>
+            <div class="rating-row">
+                <button onclick="rateArticle('${art.id.replace(/'/g, "\\'")}', 1)" class="${userRating === 1 ? 'liked' : ''}">👍</button>
+                <button onclick="rateArticle('${art.id.replace(/'/g, "\\'")}', -1)" class="${userRating === -1 ? 'disliked' : ''}">👎</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function rateArticle(articleId, value) {
+    const existing = await dbGet('ratings', articleId);
+    if (existing && existing.value === value) await dbDelete('ratings', articleId);
+    else await dbPut('ratings', { articleId, value });
+    await renderForumWithRatings();
+}
+
+// ============================================================
+//  BACKUP
+// ============================================================
+async function exportBackup() {
+    const books = await dbGetAll('books');
+    const pdfs = await dbGetAll('pdfs');
+    const meta = await dbGetAll('meta');
+    const ratings = await dbGetAll('ratings');
+    const notes = await dbGetAll('notes');
+
+    const pdfsBase64 = pdfs.map(p => ({ id: p.id, data: arrayBufferToBase64(p.data) }));
+    const backup = { version: 2, exportedAt: new Date().toISOString(), books, pdfs: pdfsBase64, meta, ratings, notes };
+
+    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `apartment-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+function arrayBufferToBase64(buffer) {
+    let binary = '';
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+}
+function base64ToArrayBuffer(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes.buffer;
+}
+async function importBackup(file) {
+    const text = await file.text();
+    const backup = JSON.parse(text);
+    if (backup.version < 1) { alert('Неизвестная версия'); return; }
+    for (const book of backup.books) await dbPut('books', book);
+    for (const pdf of backup.pdfs) await dbPut('pdfs', { id: pdf.id, data: base64ToArrayBuffer(pdf.data) });
+    for (const m of backup.meta) await dbPut('meta', m);
+    for (const r of backup.ratings) await dbPut('ratings', r);
+    if (backup.notes) for (const n of backup.notes) await dbPut('notes', n);
+    alert('Резервная копия восстановлена!');
+    renderLibrary();
+}
+
+// ============================================================
+//  INIT
+// ============================================================
+(async function main() {
+    await initDB();
+    const manual = await dbGet('meta', 'manualDark');
+    useManualDark = manual ? manual.value : false;
+    applyTheme();
+    setInterval(updateGreetingAndTheme, 60000);
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+    const libPage = document.getElementById('backup-section');
+    libPage.innerHTML = `
+        <button class="btn-secondary" onclick="exportBackup()" style="margin-bottom:10px;">📦 Экспорт резервной копии</button>
+        <label class="btn-secondary" style="display:block; text-align:center; cursor:pointer;">
+            📥 Импорт резервной копии
+            <input type="file" accept=".json" style="display:none;" onchange="importBackup(this.files[0])">
+        </label>
+    `;
+})();
+</script>
+</body>
+</html>
